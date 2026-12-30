@@ -1,0 +1,17 @@
+{% extends 'core/base.html' %}
+{% block title %}Welcome | CodeGuardian AI{% endblock %}
+
+{% block content %}
+<div class="p-5 mb-4 bg-white rounded-3 shadow-sm border">
+    <div class="container-fluid py-3">
+        <h1 class="display-6 fw-bold">Intelligent Code Review, Quality &amp; Security Analysis</h1>
+        <p class="col-md-8 fs-5 text-muted">
+            Analyze Python, Java, and JavaScript source code safely using static analysis, vulnerability detection, complexity metrics, and AI-guided remediation.
+        </p>
+        <div class="d-flex gap-2 mt-4">
+            <a href="{% url 'register' %}" class="btn btn-primary btn-lg">Get Started</a>
+            <a href="{% url 'login' %}" class="btn btn-outline-secondary btn-lg">Sign In</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

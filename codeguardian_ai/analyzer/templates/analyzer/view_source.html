@@ -1,0 +1,158 @@
+{% extends 'core/base.html' %}
+
+{% block title %}{{ source_file.original_filename }} — Analysis | CodeGuardian AI{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+  <div>
+    <h3 class="fw-bold mb-1">{{ source_file.original_filename }}</h3>
+    <span class="badge bg-primary text-uppercase">{{ source_file.language }}</span>
+    <span class="text-muted small ms-2">{{ source_file.line_count }} lines • Project: {{ project.name }}</span>
+  </div>
+  <a href="{% url 'project_detail' project.id %}" class="btn btn-outline-secondary btn-sm">
+    &larr; Back to Project
+  </a>
+</div>
+
+{% if scan_result %}
+  {% if scan_result.status == 'syntax_error' %}
+    <div class="alert alert-danger shadow-sm mb-4">
+      <h6 class="fw-bold mb-1">Syntax Error Detected</h6>
+      <p class="mb-0">{{ scan_result.raw_findings.error }}</p>
+    </div>
+  {% else %}
+    <!-- Security & Quality KPI Cards -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-3 col-sm-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body">
+            <div class="text-muted small fw-semibold">SECURITY ISSUES (BANDIT)</div>
+            <h3 class="fw-bold mt-1 mb-0 {% if scan_result.security_issue_count > 0 %}text-danger{% else %}text-success{% endif %}">
+              {{ scan_result.security_issue_count }}
+            </h3>
+            <small class="text-muted">Static vulnerability checks</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-3 col-sm-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body">
+            <div class="text-muted small fw-semibold">MAINTAINABILITY INDEX</div>
+            <h3 class="fw-bold mt-1 mb-0 {% if scan_result.maintainability_index >= 70 %}text-success{% elif scan_result.maintainability_index >= 40 %}text-warning{% else %}text-danger{% endif %}">
+              {{ scan_result.maintainability_index }} / 100
+            </h3>
+            <small class="text-muted">
+              {% if scan_result.maintainability_index >= 70 %}Grade A (Healthy)
+              {% elif scan_result.maintainability_index >= 40 %}Grade B (Moderate)
+              {% else %}Grade C (Needs Refactor){% endif %}
+            </small>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-3 col-sm-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body">
+            <div class="text-muted small fw-semibold">AVG COMPLEXITY (RADON)</div>
+            <h3 class="fw-bold text-primary mt-1 mb-0">{{ scan_result.avg_complexity }}</h3>
+            <small class="text-muted">Cyclomatic complexity score</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-3 col-sm-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body">
+            <div class="text-muted small fw-semibold">CODE STRUCTURE (AST)</div>
+            <h5 class="fw-bold mt-2 mb-0">
+              {{ scan_result.function_count }} Fn • {{ scan_result.class_count }} Cls
+            </h5>
+            <small class="text-muted">{{ scan_result.import_count }} imports detected</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bandit Security Vulnerability Findings -->
+    <div class="card shadow-sm border-0 mb-4">
+      <div class="card-header bg-white fw-bold">
+        Security Vulnerabilities ({{ scan_result.security_issue_count }})
+      </div>
+      <div class="card-body">
+        {% if scan_result.raw_findings.bandit %}
+          {% for issue in scan_result.raw_findings.bandit %}
+            <div class="border rounded p-3 mb-2">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="fw-bold text-dark">{{ issue.test_id }}: {{ issue.test_name }}</span>
+                <div>
+                  <span class="badge {% if issue.severity == 'HIGH' %}bg-danger{% elif issue.severity == 'MEDIUM' %}bg-warning text-dark{% else %}bg-info text-dark{% endif %}">
+                    {{ issue.severity }}
+                  </span>
+                  <span class="badge bg-secondary ms-1">Line {{ issue.line }}</span>
+                </div>
+              </div>
+              <p class="mb-1 small">{{ issue.message }}</p>
+              <small class="text-muted">Confidence: {{ issue.confidence }}{% if issue.cwe %} • CWE-{{ issue.cwe }}{% endif %}</small>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="alert alert-success mb-0 py-2">
+            No security vulnerabilities detected by Bandit.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Radon Function Complexity Breakdown -->
+    {% if scan_result.raw_findings.radon.complexity_blocks %}
+      <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white fw-bold">
+          Function & Class Complexity Breakdown
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Symbol</th>
+                <th>Type</th>
+                <th>Line</th>
+                <th>Complexity</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for block in scan_result.raw_findings.radon.complexity_blocks %}
+                <tr>
+                  <td class="fw-semibold">{{ block.name }}</td>
+                  <td>{{ block.type }}</td>
+                  <td>{{ block.line }}</td>
+                  <td>
+                    <span class="badge {% if block.complexity <= 5 %}bg-success{% elif block.complexity <= 10 %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                      {{ block.complexity }}
+                    </span>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+  {% endif %}
+{% else %}
+  <div class="alert alert-info mb-4">
+    No automated scan results available for this file yet.
+  </div>
+{% endif %}
+
+<!-- Safe Read-Only Source Code Viewer -->
+<div class="card shadow-sm border-0">
+  <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+    <span class="fw-semibold">Source Code (Read-Only Inspection)</span>
+    <span class="badge bg-secondary">Never Executed</span>
+  </div>
+  <div class="card-body p-0">
+    <pre class="bg-dark text-light p-3 mb-0" style="max-height: 450px; overflow-y: auto;"><code>{{ code_text }}</code></pre>
+  </div>
+</div>
+{% endblock %}

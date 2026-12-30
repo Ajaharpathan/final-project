@@ -1,0 +1,209 @@
+{% extends 'core/base.html' %}
+
+{% block title %}{{ project.name }} | CodeGuardian AI{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+  <div>
+    <div class="d-flex align-items-center gap-2">
+      <h2 class="fw-bold mb-0">{{ project.name }}</h2>
+      <span class="badge bg-secondary text-uppercase">{{ project.primary_language }}</span>
+    </div>
+    {% if project.description %}
+      <p class="text-muted mb-0 mt-1">{{ project.description }}</p>
+    {% endif %}
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'export_project_report' project.id %}" class="btn btn-outline-primary btn-sm">
+      Export JSON Report
+    </a>
+    <a href="{% url 'workspace' %}" class="btn btn-outline-secondary btn-sm">All Projects</a>
+  </div>
+</div>
+
+<!-- Project Executive KPI Summary -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3 col-sm-6">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small fw-semibold">TOTAL FILES</div>
+        <h3 class="fw-bold mt-1 mb-0">{{ files|length }}</h3>
+        <small class="text-muted">Analyzed safely</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-sm-6">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small fw-semibold">PROJECT QUALITY</div>
+        <h3 class="fw-bold mt-1 mb-0 {% if avg_maintainability and avg_maintainability >= 70 %}text-success{% elif avg_maintainability %}text-warning{% else %}text-muted{% endif %}">
+          {% if avg_maintainability %}{{ avg_maintainability }} / 100{% else %}—{% endif %}
+        </h3>
+        <small class="text-muted">Avg Maintainability Index</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-sm-6">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small fw-semibold">SECURITY ISSUES</div>
+        <h3 class="fw-bold mt-1 mb-0 {% if total_security_issues > 0 %}text-danger{% else %}text-success{% endif %}">
+          {{ total_security_issues }}
+        </h3>
+        <small class="text-muted">Across all scanned files</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3 col-sm-6">
+    <div class="card shadow-sm border-0 h-100">
+      <div class="card-body">
+        <div class="text-muted small fw-semibold">DUPLICATE CODE</div>
+        <h3 class="fw-bold mt-1 mb-0 {% if duplicate_report.duplication_percentage > 0 %}text-warning{% else %}text-success{% endif %}">
+          {{ duplicate_report.duplication_percentage }}%
+        </h3>
+        <small class="text-muted">{{ duplicate_report.duplicate_count }} repeated block(s)</small>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <h4 class="fw-bold mb-3">Upload Source Code</h4>
+        <form method="post" enctype="multipart/form-data">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Select Source Code Files (.py, .java, .js)</label>
+            {{ upload_form.files }}
+            <div class="form-text">You can select multiple files at once (max 2 MB per file).</div>
+            {% if upload_form.files.errors %}
+              <div class="text-danger small mt-1">{{ upload_form.files.errors }}</div>
+            {% endif %}
+          </div>
+          <button type="submit" class="btn btn-primary w-100 fw-semibold">Upload Files</button>
+        </form>
+
+        <div class="alert alert-light border small mt-4 mb-0">
+          <strong>Security Notice:</strong> Uploaded files are stored in an isolated directory and inspected strictly as plain text. CodeGuardian AI never executes uploaded code on the server.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <h4 class="fw-bold mb-3">Uploaded Files ({{ files|length }})</h4>
+
+        {% if files %}
+          <div class="table-responsive">
+            <table class="table align-middle table-hover mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>Filename</th>
+                  <th>Language</th>
+                  <th>Lines</th>
+                  <th>Security</th>
+                  <th>Quality</th>
+                  <th class="text-end">Inspect</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for f in files %}
+                  <tr>
+                    <td class="fw-semibold">{{ f.original_filename }}</td>
+                    <td><span class="badge bg-info text-dark text-uppercase">{{ f.language }}</span></td>
+                    <td>{{ f.line_count }}</td>
+                    <td>
+                      {% if f.scan_result %}
+                        {% if f.scan_result.status == 'syntax_error' %}
+                          <span class="badge bg-danger">Syntax Error</span>
+                        {% elif f.scan_result.security_issue_count > 0 %}
+                          <span class="badge bg-danger">{{ f.scan_result.security_issue_count }} Issue(s)</span>
+                        {% else %}
+                          <span class="badge bg-success">0 Issues</span>
+                        {% endif %}
+                      {% else %}
+                        <span class="badge bg-secondary">Pending</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if f.scan_result and f.scan_result.status == 'completed' %}
+                        {% if f.scan_result.maintainability_index >= 70 %}
+                          <span class="badge bg-success">Grade A ({{ f.scan_result.maintainability_index }})</span>
+                        {% elif f.scan_result.maintainability_index >= 40 %}
+                          <span class="badge bg-warning text-dark">Grade B ({{ f.scan_result.maintainability_index }})</span>
+                        {% else %}
+                          <span class="badge bg-danger">Grade C ({{ f.scan_result.maintainability_index }})</span>
+                        {% endif %}
+                      {% else %}
+                        <span class="text-muted small">—</span>
+                      {% endif %}
+                    </td>
+                    <td class="text-end">
+                      <a href="{% url 'view_source_file' f.id %}" class="btn btn-outline-dark btn-sm">
+                        View Report
+                      </a>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-muted mb-0">No files uploaded yet. Select a <code>.py</code>, <code>.java</code>, or <code>.js</code> file on the left to start static analysis.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Duplicate-Code Detection Card -->
+<div class="card shadow-sm border-0 mt-4">
+  <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+    <h5 class="fw-bold mb-0">Duplicate-Code Detection</h5>
+    {% if duplicate_report and duplicate_report.duplicate_count > 0 %}
+      <span class="badge bg-warning text-dark">
+        {{ duplicate_report.duplicate_count }} Match(es) • {{ duplicate_report.duplication_percentage }}% Duplication
+      </span>
+    {% else %}
+      <span class="badge bg-success">0% Duplication</span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    {% if duplicate_report and duplicate_report.matches %}
+      {% for match in duplicate_report.matches %}
+        <div class="border rounded p-3 mb-2">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-1 gap-2">
+            <span class="fw-bold text-dark">
+              <code>{{ match.file_a }}</code> ({{ match.file_a_lines }}) &harr; <code>{{ match.file_b }}</code> ({{ match.file_b_lines }})
+            </span>
+            <span class="badge bg-warning text-dark">{{ match.similarity }}% Match</span>
+          </div>
+          <pre class="bg-light border rounded p-2 small mb-0"><code>{{ match.sample }}</code></pre>
+        </div>
+      {% endfor %}
+    {% else %}
+      <div class="alert alert-success mb-0 py-2">
+        No repeated code blocks detected across this project's files.
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+<div class="card shadow-sm border-0 mt-4">
+      <div class="card-body p-4">
+        <h5 class="fw-bold mb-2">Import Public GitHub Repository</h5>
+        <p class="text-muted small mb-3">Fetch and statically scan up to 20 source files (.py, .java, .js) directly from a public GitHub repo.</p>
+        <form method="post" action="{% url 'import_github_repo' project.id %}">
+          {% csrf_token %}
+          <div class="input-group">
+            <input type="url" name="github_url" class="form-control" placeholder="https://github.com/owner/repo" required />
+            <button type="submit" class="btn btn-dark fw-semibold">Import &amp; Scan</button>
+          </div>
+        </form>
+      </div>
+    </div>
